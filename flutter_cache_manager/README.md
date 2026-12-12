@@ -24,7 +24,8 @@ The easiest way to get a single file is call `.getSingleFile`.
 ```dart
 var file = await DefaultCacheManager().getSingleFile(url);
 ```
-`getFileStream(url)` returns a stream with the first result being the cached file and later optionally the downloaded file.
+`getFileStream(url)` emits the cached file first if one is available.
+[Check the source of each result](#when-are-the-cached-files-updated) with `FileInfo.source`.
 
 `getFileStream(url, withProgress: true)` when you set withProgress on true, this stream will also emit DownloadProgress when the file is not found in the cache.
 
@@ -116,15 +117,31 @@ Information about the files is stored in a database using sqflite on Android, iO
  on other platforms. The file name of the database is the key of the cacheManager, that's why that has to be unique.
 
 ### When are the cached files updated?
-A valid url response should contain a Cache-Control header. More info on the header can be found 
-[here](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control), but in summary it says for how long
-the image can be expected to be up to date. It also contains an 'eTag' which can be used to check (after that time) 
-whether the file did change or if it is actually still valid.
+The [Cache-Control](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control)
+response header can specify how long a file stays fresh. The server can also
+send an `ETag` so the cache manager can check whether the file has changed.
 
-When a file is in the cache that is always directly returned when calling `getSingleFile` or `getFileStream`. 
-After that the information is check if the file is actually still valid. If the file is outdated according to the 
-Cache-Control headers the manager tries to update the file and store the new one in the cache. When you use 
-`getFileStream` this updated file will also be returned in the stream.
+`getSingleFile` returns a fresh cached file immediately. If the file is missing
+or expired, it waits for the request to finish.
+
+`getFileStream` emits any cached file first, even if it has expired. Use
+`FileInfo.source` to see where each result came from.
+
+```dart
+Stream<FileSource> fileSources(Stream<FileResponse> responses) async* {
+  await for (final result in responses) {
+    if (result is FileInfo) yield result.source;
+  }
+}
+```
+
+To check whether the [avatar example](#choosing-a-file-key) reused a cached file,
+use `fileSources(loadAvatar(cache, signedUrl, userId))`.
+
+For an expired file, `fileSources(cache.getFileStream(url))` yields
+`FileSource.Cache` followed by `FileSource.Online` if the request succeeds.
+A `304 Not Modified` response also yields `FileSource.Online` and reuses
+the cached file.
 
 ### When are cached files removed?
 The files can be removed by the cache manager or by the operating system. By default the files are stored in a cache
