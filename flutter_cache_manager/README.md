@@ -39,6 +39,28 @@ var file = await DefaultCacheManager().getSingleFile(url);
 
 `emptyCache` removes all files from the cache. 
 
+### Choosing a file key
+
+`getFileStream` and `getSingleFile` use the URL as the file key by default.
+If a signed URL changes but still points to the same avatar, pass a stable
+`key` to reuse the cached file while it is fresh.
+
+```dart
+Stream<FileResponse> loadAvatar(
+  BaseCacheManager cache,
+  String signedUrl,
+  String userId,
+) {
+  return cache.getFileStream(signedUrl, key: 'avatar-$userId');
+}
+```
+
+Use the same key with `getFileFromCache` and `removeFile`. Give each user a
+distinct key, and change it when you need a new version of the avatar.
+
+On Android and iOS, `CachedNetworkImage.cacheKey` supplies this file key.
+`Config.cacheKey` identifies the whole cache, including its default folder and database.
+
 ### ImageCacheManager
 If you use the ImageCacheManager mixin on the CacheManager (which is already done on the DefaultCacheManager) you 
 get the following `getImageFile` method for free:
